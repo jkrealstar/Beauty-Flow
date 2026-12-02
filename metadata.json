@@ -1,0 +1,6 @@
+{
+  "name": "Beauty Flow",
+  "description": "매입부터 출고까지, 놓치는 업무 없이. 1인 및 소규모 뷰티 유통사업자를 위한 실무 체크리스트 웹앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
