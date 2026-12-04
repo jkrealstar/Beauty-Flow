@@ -5,7 +5,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Clock,
   FileCheck2,
   FileText,
@@ -122,11 +121,16 @@ export function TaskCard({
     ? 'border-rose-200/80'
     : 'border-slate-200';
 
+  const panelId = `task-panel-${task.id}`;
+
   return (
     <article
       className={`border rounded-lg transition-colors overflow-hidden ${cardToneClasses}`}
     >
-      <div className="px-3.5 py-3 sm:px-4 sm:py-3.5">
+      <div
+        onClick={() => onToggleExpand(task.id)}
+        className="px-4 py-3.5 sm:px-5 sm:py-4 cursor-pointer"
+      >
         <div className="flex items-start gap-2.5 sm:gap-3">
           {/* Completion Checkbox */}
           <button
@@ -134,8 +138,11 @@ export function TaskCard({
             role="checkbox"
             aria-checked={task.completed}
             aria-label={`${task.title} ${task.completed ? '완료됨, 해제하기' : '미완료, 완료 처리하기'}`}
-            onClick={() => onToggleComplete(task.id)}
-            className="-ml-1 flex items-center justify-center w-10 h-10 shrink-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleComplete(task.id);
+            }}
+            className="-ml-1 mt-0.5 flex items-center justify-center w-10 h-10 shrink-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <span
               className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${
@@ -152,41 +159,46 @@ export function TaskCard({
 
           {/* Main Content */}
           <div className="flex-1 min-w-0">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3">
               <button
                 type="button"
-                onClick={() => onToggleExpand(task.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleExpand(task.id);
+                }}
                 aria-expanded={isExpanded}
-                className="text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-md min-w-0"
+                aria-controls={panelId}
+                className="flex-1 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-md py-0.5 min-w-0"
               >
-                <h3
-                  className={`text-[15px] sm:text-base font-semibold leading-snug break-words transition-colors ${
-                    task.completed
-                      ? 'text-emerald-950/65 line-through'
-                      : isOverdue
-                      ? 'text-slate-900 group-hover:text-rose-800'
-                      : 'text-slate-900 group-hover:text-blue-700'
-                  }`}
-                >
-                  {task.title}
-                </h3>
+                <div className="flex items-center justify-between gap-3">
+                  <h3
+                    className={`text-[17px] sm:text-lg font-bold leading-snug break-words transition-colors ${
+                      task.completed
+                        ? 'text-emerald-950/65 line-through'
+                        : isOverdue
+                        ? 'text-slate-900 group-hover:text-rose-800'
+                        : 'text-slate-900 group-hover:text-blue-700'
+                    }`}
+                  >
+                    {task.title}
+                  </h3>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 group-hover:text-slate-900 whitespace-nowrap shrink-0">
+                    <span>{isExpanded ? '가이드 접기' : '상세 가이드'}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform duration-[400ms] ease-out motion-reduce:transition-none ${
+                        isExpanded ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </div>
               </button>
 
-              {/* Action Controls */}
-              <div className="flex items-center gap-0.5 shrink-0 self-start sm:self-auto -ml-2 sm:ml-0">
-                <button
-                  type="button"
-                  onClick={() => onToggleExpand(task.id)}
-                  aria-expanded={isExpanded}
-                  className="inline-flex items-center gap-1 min-h-[36px] px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-white/70 rounded-md whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                >
-                  <span>{isExpanded ? '가이드 접기' : '상세 가이드'}</span>
-                  {isExpanded ? (
-                    <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                </button>
+              {/* Edit / Delete Action Controls */}
+              <div
+                className="flex items-center gap-0.5 shrink-0 self-start sm:self-auto -ml-2 sm:ml-0"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -194,7 +206,7 @@ export function TaskCard({
                     setIsEditing(true);
                   }}
                   aria-label={`${task.title} 수정`}
-                  className="inline-flex items-center gap-1 min-h-[36px] px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-white/70 rounded-md whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-white/70 rounded-md whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>수정</span>
@@ -203,7 +215,7 @@ export function TaskCard({
                   type="button"
                   onClick={() => setConfirmingDelete((prev) => !prev)}
                   aria-label={`${task.title} 삭제`}
-                  className="inline-flex items-center gap-1 min-h-[36px] px-2 py-1 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-rose-100/70 rounded-md whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-rose-100/70 rounded-md whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>삭제</span>
@@ -212,7 +224,7 @@ export function TaskCard({
             </div>
 
             {/* Unboxed Metadata Line (Zero-Pill, Color + Icon + Explicit Text) */}
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] tabular-nums">
               {/* Completion State */}
               <span
                 className={`inline-flex items-center gap-1 font-medium ${
@@ -292,7 +304,8 @@ export function TaskCard({
           <div
             role="alertdialog"
             aria-label="업무 삭제 확인"
-            className="mt-4 pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+            onClick={(e) => e.stopPropagation()}
+            className="mt-4 pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 cursor-default"
           >
             <p className="text-sm text-slate-800 font-medium">
               이 업무와 연결된 관련 문서도 함께 삭제됩니다. 삭제하시겠습니까?
@@ -317,16 +330,23 @@ export function TaskCard({
         )}
       </div>
 
-      {/* Expanded Detail Guide */}
-      {isExpanded && (
-        <div className={`px-3.5 sm:px-4 pb-4 pt-3.5 border-t ${expandedDividerClass} bg-white/85 space-y-5`}>
-          {/* 무엇을 하나요? */}
-          <div>
-            <h4 className="text-xs font-semibold text-slate-500 mb-1.5">무엇을 하나요?</h4>
-            <p className="text-sm text-slate-800 leading-relaxed">
-              {task.description ? task.description : '등록된 업무 설명이 없습니다.'}
-            </p>
-          </div>
+      {/* Expanded Detail Guide (Pure CSS 0.4s Smooth Accordion) */}
+      <div
+        id={panelId}
+        aria-hidden={!isExpanded}
+        className={`grid transition-[grid-template-rows,opacity,visibility] duration-[400ms] ease-out motion-reduce:transition-none ${
+          isExpanded ? 'grid-rows-[1fr] opacity-100 visible' : 'grid-rows-[0fr] opacity-0 invisible'
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div className={`px-4 sm:px-5 pb-5 pt-4 border-t ${expandedDividerClass} bg-white/85 space-y-5`}>
+            {/* 무엇을 하나요? */}
+            <div>
+              <h4 className="text-xs font-semibold text-slate-500 mb-1.5">무엇을 하나요?</h4>
+              <p className="text-[15px] text-slate-800 leading-relaxed">
+                {task.description ? task.description : '등록된 업무 설명이 없습니다.'}
+              </p>
+            </div>
 
           {/* 확인할 사항 */}
           {task.checklistItems.length > 0 && (
@@ -496,15 +516,16 @@ export function TaskCard({
             </div>
           )}
 
-          {/* 주의 사항 (if present in template) */}
-          {task.caution && (
-            <div className="flex items-start gap-2 pt-2 border-t border-slate-100 text-xs text-slate-600">
-              <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{task.caution}</span>
-            </div>
-          )}
+            {/* 주의 사항 (if present in template) */}
+            {task.caution && (
+              <div className="flex items-start gap-2 pt-2 border-t border-slate-100 text-xs text-slate-600">
+                <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{task.caution}</span>
+              </div>
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </article>
   );
 }

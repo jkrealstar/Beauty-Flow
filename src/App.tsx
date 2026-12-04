@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   Calendar,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
   Plus,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { TaskCard } from './components/TaskCard';
 import { TaskForm, TaskFormSubmitData } from './components/TaskForm';
@@ -32,7 +35,29 @@ export default function App() {
 
   const [activeStage, setActiveStage] = useState<StageId>('pre-check');
   const [isAddingTask, setIsAddingTask] = useState(false);
-  const [expandedTaskIds, setExpandedTaskIds] = useState<Record<string, boolean>>({});
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [comparisonFrameHeight, setComparisonFrameHeight] = useState<number>(880);
+  const comparisonIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const comparisonObserverRef = useRef<ResizeObserver | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const bgmToggleRef = useRef<HTMLButtonElement | null>(null);
+  const bgmWantedRef = useRef<boolean>(true);
+  const [bgmVolume, setBgmVolume] = useState<number>(() => {
+    try {
+      const saved = window.localStorage.getItem('beauty_flow_bgm_volume');
+      if (saved !== null) {
+        const parsed = Number(saved);
+        if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 1) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore storage errors for optional audio preference
+    }
+    return 0.35;
+  });
+  const [isBgmPlaying, setIsBgmPlaying] = useState<boolean>(false);
 
   useEffect(() => {
     const currentUrl = window.location.origin + window.location.pathname;
@@ -53,6 +78,143 @@ export default function App() {
     }
     ogUrl.content = currentUrl;
   }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    audio.volume = bgmVolume;
+
+    const cleanupGestureListeners = () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
+
+    const handleFirstGesture = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        bgmToggleRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+      if (!bgmWantedRef.current) {
+        cleanupGestureListeners();
+        return;
+      }
+      audio
+        .play()
+        .then(() => {
+          setIsBgmPlaying(true);
+          cleanupGestureListeners();
+        })
+        .catch(() => {
+          // Keep awaiting valid user gesture if playback still blocked
+        });
+    };
+
+    if (bgmWantedRef.current) {
+      audio
+        .play()
+        .then(() => {
+          setIsBgmPlaying(true);
+        })
+        .catch(() => {
+          window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+          window.addEventListener('keydown', handleFirstGesture, { passive: true });
+        });
+    }
+
+    return () => {
+      cleanupGestureListeners();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      comparisonObserverRef.current?.disconnect();
+    };
+  }, []);
+
+  const handleToggleBgm = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (isBgmPlaying) {
+      bgmWantedRef.current = false;
+      audio.pause();
+      setIsBgmPlaying(false);
+    } else {
+      bgmWantedRef.current = true;
+      const targetVolume = bgmVolume > 0 ? bgmVolume : 0.35;
+      if (bgmVolume === 0) {
+        setBgmVolume(targetVolume);
+        try {
+          window.localStorage.setItem('beauty_flow_bgm_volume', String(targetVolume));
+        } catch {
+          // Ignore storage error
+        }
+      }
+      audio.volume = targetVolume;
+      audio
+        .play()
+        .then(() => {
+          setIsBgmPlaying(true);
+        })
+        .catch(() => {
+          setIsBgmPlaying(false);
+        });
+    }
+  };
+
+  const handleBgmVolumeChange = (nextVolume: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVolume));
+    setBgmVolume(clamped);
+    if (audioRef.current) {
+      audioRef.current.volume = clamped;
+    }
+    try {
+      window.localStorage.setItem('beauty_flow_bgm_volume', String(clamped));
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const syncComparisonIframeHeight = () => {
+    const iframe = comparisonIframeRef.current;
+    if (!iframe) return;
+
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc) return;
+      const innerMain = doc.querySelector('main');
+      const bodyStyles = doc.defaultView?.getComputedStyle(doc.body);
+      const padTop = bodyStyles ? parseFloat(bodyStyles.paddingTop) || 0 : 0;
+      const padBottom = bodyStyles ? parseFloat(bodyStyles.paddingBottom) || 0 : 0;
+      const contentHeight = innerMain
+        ? Math.ceil(innerMain.getBoundingClientRect().height + padTop + padBottom)
+        : doc.documentElement.scrollHeight;
+
+      if (contentHeight > 320) {
+        setComparisonFrameHeight(contentHeight);
+      }
+
+      if (innerMain && typeof ResizeObserver !== 'undefined') {
+        comparisonObserverRef.current?.disconnect();
+        const observer = new ResizeObserver(() => {
+          const updatedHeight = Math.ceil(
+            innerMain.getBoundingClientRect().height + padTop + padBottom
+          );
+          if (updatedHeight > 320) {
+            setComparisonFrameHeight(updatedHeight);
+          }
+        });
+        observer.observe(innerMain);
+        comparisonObserverRef.current = observer;
+      }
+    } catch {
+      // Fallback height remains active if iframe measurement is unavailable
+    }
+  };
 
   const persistTasks = (nextTasks: TaskItem[], nextOutboundDate: string | null = outboundTargetDate) => {
     setTasks(nextTasks);
@@ -87,10 +249,7 @@ export default function App() {
   };
 
   const handleToggleExpand = (taskId: string) => {
-    setExpandedTaskIds((prev) => ({
-      ...prev,
-      [taskId]: !prev[taskId],
-    }));
+    setExpandedTaskId((prev) => (prev === taskId ? null : taskId));
   };
 
   const handleCreateTask = (data: TaskFormSubmitData) => {
@@ -260,9 +419,11 @@ export default function App() {
       {/* Navy Header (#172B4D) */}
       <header className="bg-[#172B4D] text-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-7">
-          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight">Beauty Flow</h1>
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight">
+            Beauty Flow Everywhere
+          </h1>
           <p className="mt-1 text-sm sm:text-base text-slate-200">
-            매입부터 출고까지, 놓치는 업무 없이.
+            상품 매입부터 출고. 그리고 새로운 브랜드와 상품까지
           </p>
         </div>
       </header>
@@ -423,7 +584,7 @@ export default function App() {
                 <TaskCard
                   key={task.id}
                   task={task}
-                  isExpanded={Boolean(expandedTaskIds[task.id])}
+                  isExpanded={expandedTaskId === task.id}
                   onToggleExpand={handleToggleExpand}
                   onToggleComplete={handleToggleComplete}
                   onUpdateTask={handleUpdateTask}
@@ -459,7 +620,7 @@ export default function App() {
               </div>
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <span className="text-sm font-medium text-slate-600">출고 예정일</span>
-                <span className="text-lg sm:text-xl font-bold text-[#172B4D] tabular-nums">
+                <span className="text-xl sm:text-[22px] font-bold text-[#172B4D] tabular-nums">
                   {effectiveOutboundDate ?? '마감일 미설정'}
                 </span>
               </div>
@@ -477,7 +638,7 @@ export default function App() {
               <span className="text-xs font-semibold text-slate-600">잔여일</span>
               <div className="text-right">
                 <p
-                  className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums leading-tight ${dDayColorClass}`}
+                  className={`text-2xl sm:text-[26px] font-bold tracking-tight tabular-nums leading-tight ${dDayColorClass}`}
                 >
                   {dDayBadgeText}
                 </p>
@@ -515,13 +676,91 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        {/* Bottom Interactive Motion Visual: Design vs. Final Product Comparison */}
+        <section
+          aria-label="디자인 시안 및 실제 완성품 비교"
+          className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50"
+        >
+          <iframe
+            ref={comparisonIframeRef}
+            src="/assets/aistudio/design_comparison_9f222b20.html"
+            title="디자인 시안 · 실제 완성품 Before / After 비교"
+            height={comparisonFrameHeight}
+            onLoad={syncComparisonIframeHeight}
+            className="w-full block border-0 bg-slate-50"
+            loading="lazy"
+          />
+        </section>
       </main>
+
+      {/* Background Audio Element */}
+      <audio
+        ref={audioRef}
+        src="/assets/aistudio/Dry_Minimal_Acoustic_ecdd021e.mp3"
+        loop
+        preload="auto"
+        onPlay={() => setIsBgmPlaying(true)}
+        onPause={() => setIsBgmPlaying(false)}
+      />
 
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-slate-50/70 mt-10">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-500">
-          <p>입력한 내용은 현재 브라우저에 저장됩니다.</p>
-          <p className="font-medium text-slate-600">연습용 예시 페이지</p>
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a
+              href="https://forms.gle/NbKiFnbNHcRnW1Sr7"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#172B4D] hover:bg-[#1e3762] rounded-lg transition-colors whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#172B4D]"
+            >
+              <span>주문 및 상담</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </a>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p>입력한 내용은 현재 브라우저에 저장됩니다.</p>
+              <p className="font-medium text-slate-600">연습용 예시 페이지</p>
+            </div>
+          </div>
+
+          {/* Compact Background Music Controls */}
+          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+            <button
+              ref={bgmToggleRef}
+              type="button"
+              onClick={handleToggleBgm}
+              aria-pressed={isBgmPlaying}
+              aria-label={isBgmPlaying ? '배경음악 끄기' : '배경음악 켜기'}
+              className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                isBgmPlaying
+                  ? 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100/70'
+                  : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {isBgmPlaying ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+              )}
+              <span>{isBgmPlaying ? '배경음악 ON' : '배경음악 OFF'}</span>
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={bgmVolume}
+                onChange={(e) => handleBgmVolumeChange(Number(e.target.value))}
+                aria-label="배경음악 볼륨 조절"
+                className="w-20 h-1.5 accent-[#3B82F6] cursor-pointer"
+              />
+              <span className="w-8 text-right text-[11px] text-slate-500 tabular-nums shrink-0">
+                {Math.round(bgmVolume * 100)}%
+              </span>
+            </div>
+          </div>
         </div>
       </footer>
     </div>
